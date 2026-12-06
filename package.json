@@ -1,0 +1,30 @@
+{
+  "name": "auto-soc",
+  "version": "1.0.0",
+  "description": "Zero-player autonomous 2D civilization simulator - AI agents build a society from the stone age",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "preview": "vite preview --host",
+    "test:sim": "tsx scripts/simtest.ts",
+    "electron:dev": "npm run build && electron electron/main.js",
+    "electron:dist": "npm run build && electron-builder --config electron-builder.json",
+    "android:add": "npm run build && npx cap add android",
+    "android:sync": "npm run build && npx cap sync android",
+    "android:open": "npx cap open android"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/cli": "^6.1.2",
+    "@capacitor/core": "^6.1.2",
+    "@types/node": "^20.14.0",
+    "electron": "^31.3.0",
+    "electron-builder": "^24.13.3",
+    "tsx": "^4.19.0",
+    "typescript": "^5.5.4",
+    "vite": "^5.4.8"
+  }
+}

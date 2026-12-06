@@ -1,0 +1,8 @@
+node_modules/
+dist/
+release/
+android/
+ios/
+*.local
+.DS_Store
+coverage/

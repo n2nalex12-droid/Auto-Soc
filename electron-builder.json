@@ -1,0 +1,9 @@
+{
+  "appId": "com.autosoc.simulator",
+  "productName": "Auto-soc",
+  "directories": { "output": "release" },
+  "files": ["dist/**/*", "electron/**/*"],
+  "win": { "target": ["nsis"] },
+  "linux": { "target": ["AppImage", "deb"], "category": "Game" },
+  "mac": { "target": ["dmg"] }
+}
