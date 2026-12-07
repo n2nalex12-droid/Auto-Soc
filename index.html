@@ -3,14 +3,61 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Auto-Society — Zero Player Civilization</title>
+  <title>Auto-Society — Zero Player Civilization (3D)</title>
   <style>
     html, body { margin: 0; padding: 0; overflow: hidden; background: #0a0d12; font-family: 'Segoe UI', system-ui, sans-serif; }
-    #app { width: 100vw; height: 100vh; display: block; }
+    #app { position: fixed; inset: 0; width: 100vw; height: 100vh; }
+    #app canvas { display: block; }
+
+    .panel {
+      display: none; flex-direction: column; gap: 8px;
+      position: absolute; z-index: 5; top: 50px; left: 14px;
+      width: 320px; max-height: 78vh; overflow-y: auto;
+      background: rgba(14, 19, 26, 0.94); color: #cfe8ff;
+      border: 1px solid rgba(120, 160, 200, 0.35); border-radius: 10px;
+      padding: 14px 16px; box-shadow: 0 8px 30px rgba(0,0,0,0.5);
+      font-size: 13px; line-height: 1.45;
+    }
+    .panel h3 { margin: 0 0 4px; font-size: 15px; color: #ffe6c0; letter-spacing: 0.3px; }
+    .panel label { display: flex; flex-direction: column; gap: 4px; color: #9ab8d0; }
+    .panel input, .panel select {
+      background: #101821; color: #e8f4ff; border: 1px solid rgba(120,160,200,0.35);
+      border-radius: 6px; padding: 5px 8px; font: inherit;
+    }
+    .panel .btn {
+      background: rgba(217,132,38,0.18); color: #ffe6c0; border: 1px solid rgba(217,132,38,0.6);
+      border-radius: 6px; padding: 6px 12px; cursor: pointer; font: inherit;
+    }
+    .panel .btn:hover { background: rgba(217,132,38,0.35); }
+    .panel .row { display: flex; gap: 8px; }
+    .panel .hint, .hint, .hint-text { color: #8aa8c0; font-size: 11.5px; }
+    .panel table { border-collapse: collapse; }
+    .panel td { padding: 2px 10px 2px 0; color: #cfe8ff; }
+
+    .slotrow { display: grid; grid-template-columns: 40px 1fr auto auto; gap: 8px; align-items: center; }
+    .slotprev {
+      width: 38px; height: 38px; border-radius: 6px; border: 1px solid rgba(120,160,200,0.3);
+      background-size: cover; background-color: #22303c;
+    }
+    .slotprev.ground { background: linear-gradient(135deg, #6a8a4f, #46603c); }
+    .slotprev.water  { background: linear-gradient(135deg, #2c5a86, #1d3a56); }
+    .slotprev.canopy { background: linear-gradient(135deg, #4a7a34, #2f5a24); }
+    .slotprev.wood   { background: linear-gradient(135deg, #8a6a3a, #5a4428); }
+    .slotprev.stone  { background: linear-gradient(135deg, #9a9a92, #6a6a62); }
+    .slotprev.tunic  { background: linear-gradient(135deg, #c2a35a, #8a7440); }
+    .slotprev.sky    { background: linear-gradient(135deg, #4f96d2, #c9dfeb); }
+    .slotmeta { display: flex; flex-direction: column; }
+    .slotmeta b { color: #e8f4ff; }
+    .slotname { color: #7fa86a; font-size: 11px; }
+
+    .gfxq { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid rgba(120,160,200,0.25); padding-top: 8px; }
+    .gfxq select { width: 90px; }
+    .inspector { top: 50px; width: 300px; }
+    .llm-settings { top: 50px; }
   </style>
 </head>
 <body>
-  <canvas id="app"></canvas>
+  <div id="app"></div>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

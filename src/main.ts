@@ -1,42 +1,36 @@
 /**
- * main.ts — bootstrap: fixed-timestep loop, 60 FPS target.
+ * main.ts — bootstrap of the real-3D Auto-Society.
+ * Fixed-timestep simulation + three.js god view on one RAF loop.
  */
-import { Game } from './engine/Game';
+import { Simulation } from './sim/Simulation';
 import { ObserverUI } from './ui/ObserverUI';
-import { FIXED_DT } from './engine/constants';
 
-const canvas = document.getElementById('app') as HTMLCanvasElement;
-const game = new Game(1337);
-const ui = new ObserverUI(canvas, game);
-ui.resize();
-window.addEventListener('resize', () => ui.resize());
+const seed = Number(new URLSearchParams(location.search).get('seed')) || 42;
 
-// preload Canva assets (fallback rendering while absent)
-import { Renderer } from './render/Renderer';
-new Renderer().preload(() => { /* assets live in the renderer instance above */ });
+const container = document.getElementById('app') as HTMLElement;
+const sim = new Simulation(seed);
+const ui = new ObserverUI(container, sim);
 
 let last = performance.now();
-let lastDay = 1;
+let lastDay = 0;
 
 function frame(now: number): void {
-  game.perf.beginFrame();
   const realDt = Math.min(0.1, (now - last) / 1000);
   last = now;
 
-  game.perf.beginSim();
-  const ticks = game.time.advance(realDt);
-  for (let i = 0; i < ticks; i++) game.tick();
-  if (game.time.state.day !== lastDay) {
-    lastDay = game.time.state.day;
-    game.onNewDay();
-  }
-  game.perf.endSim();
+  // simulation (fixed ticks through the clock)
+  sim.advance(realDt);
 
-  game.perf.beginRender();
+  // 3D view + HUD
+  ui.view3d.render(realDt * 1000, ui.keys);
   ui.draw();
-  game.perf.endRender();
+
+  // day-boundary toast
+  if (sim.clock.day !== lastDay) {
+    lastDay = sim.clock.day;
+    ui.toast(`Day ${lastDay} begins — population ${sim.stats.population}`);
+  }
 
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-void FIXED_DT;

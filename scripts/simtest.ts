@@ -1,49 +1,40 @@
 /**
- * Headless simulation smoke test (Node, no DOM).
- * Drives the REAL TimeSystem clock so ticks/hours/days advance exactly
- * like the browser loop does, then prints 20-day stats.
+ * simtest — headless verification: runs N game days of the full society
+ * simulation in Node (no DOM) and prints civilization stats.
+ *   npm run simtest
  */
-import { Game } from '../src/engine/Game';
-import { FIXED_DT } from '../src/engine/constants';
+import { Simulation } from '../src/sim/Simulation';
 
-async function main(): Promise<void> {
-  (globalThis as any).performance = { now: () => Date.now() };
-  (globalThis as any).localStorage = { getItem: () => null, setItem: () => {} };
+const DAYS = Number(process.argv[2] ?? 60);
+const SEED = Number(process.argv[3] ?? 42);
 
-  const game = new Game(1337);
-  const t0 = Date.now();
+const sim = new Simulation(SEED);
+sim.clock.setSpeed(20);
+console.log(`Auto-Society headless run — seed ${SEED}, ${DAYS} days`);
 
-  const DAYS = 60;
-  const lastDay = game.time.state.day + DAYS;
-  let lastSeenDay = game.time.state.day;
-
-  // 1 game day = 75 ticks at 1x; run until DAYS days pass
-  while (game.time.state.day < lastDay) {
-    const ticks = game.time.advance(FIXED_DT); // 1x speed
-    for (let i = 0; i < ticks; i++) game.tick();
-    if (game.time.state.day !== lastSeenDay) {
-      lastSeenDay = game.time.state.day;
-      game.onNewDay();
-    }
-  }
-
-  const ms = Date.now() - t0;
-  const s = game.stats;
-  console.log(`=== ${DAYS}-day headless simulation ===`);
-  console.log(`wall time: ${ms} ms (${(ms / DAYS).toFixed(1)} ms/game-day)`);
-  console.log(`population: ${s.population}`);
-  console.log(`deaths: ${JSON.stringify(s.deaths)}`);
-  console.log(`buildings: ${s.buildings}`);
-  console.log(`alliances: ${s.alliances}`);
-  console.log(`era: ${s.era}`);
-  console.log(`avg trust: ${s.avgTrust.toFixed(1)}`);
-  console.log(`total trades: ${game.economy.totalTrades}`);
-  console.log('recent events:');
-  for (const e of game.events.slice(-8)) console.log(`  [${e.severity}] ${e.text}`);
-  console.log('sample agents:');
-  for (const a of game.agents.filter(x => x.alive).slice(0, 6)) {
-    console.log(`  ${a.name}: credits=${a.credits.toFixed(1)} task=${a.currentTask?.label ?? 'idle'} food=${(a.inventory.food ?? 0).toFixed(1)} wood=${(a.inventory.wood ?? 0).toFixed(1)} home=${a.home ? 'yes' : 'no'}`);
+for (let d = 0; d < DAYS; d++) {
+  for (let i = 0; i < 12; i++) sim.advance(0.5);
+  if ((d + 1) % 10 === 0) {
+    const alive = sim.agents.filter(a => a.alive);
+    const built = [...sim.buildings.buildings.values()].filter(b => b.built).length;
+    console.log(`day ${String(d + 1).padStart(3)}  pop ${String(alive.length).padStart(3)}  `
+      + `buildings ${String(built).padStart(3)}  era ${sim.stats.era}  `
+      + `trades ${sim.stats.tradesToday}  credits ${Math.round(sim.stats.totalCredits)}`);
   }
 }
 
-main().catch(e => { console.error(e); process.exit(1); });
+const alive = sim.agents.filter(a => a.alive);
+const causes: Record<string, number> = {};
+for (const e of sim.events) {
+  const m = e.text.match(/died \((.+)\)/);
+  if (m) causes[m[1]!] = (causes[m[1]!] ?? 0) + 1;
+}
+console.log('--- civilization summary -------------------------------');
+console.log(`population    : ${alive.length}`);
+console.log(`births/deaths : ${sim.stats.births}/${sim.stats.deaths}`);
+console.log(`death causes  : ${JSON.stringify(causes)}`);
+console.log(`buildings     : ${sim.stats.buildings} (${sim.stats.era} era)`);
+console.log(`teams         : ${sim.stats.teams}`);
+console.log(`total credits : ${sim.stats.totalCredits.toFixed(1)}`);
+console.log(`recent events :`);
+for (const e of sim.events.slice(-6)) console.log(`  [${e.severity}] ${e.text}`);

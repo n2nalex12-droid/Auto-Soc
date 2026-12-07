@@ -3,15 +3,23 @@
   "version": "1.0.0",
   "private": false,
   "type": "module",
-  "description": "Auto-society — Zero-to-Society: a zero-player autonomous civilization simulator. AI agents build a complete society from the stone age. TypeScript + Vite + HTML5 Canvas.",
+  "description": "Auto-society — Zero-to-Society: a zero-player autonomous civilization simulator. AI agents build a complete society from the stone age. TypeScript + Vite + three.js (real 3D god view).",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "simtest": "esbuild scripts/simtest.ts --bundle --platform=neutral --outfile=.simtest.cjs --log-level=error && node .simtest.cjs && rm -f .simtest.cjs"
+  },
+  "dependencies": {
+    "three": "^0.165.0"
   },
   "devDependencies": {
+    "@types/three": "^0.165.0",
     "typescript": "^5.4.5",
     "vite": "^5.2.0"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "optionalDependencies": {
+    "wllama": "^2.0.0"
+  }
 }
