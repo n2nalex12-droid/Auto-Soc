@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": false,
   "type": "module",
-  "description": "Auto-society — Zero-to-Society: a zero-player autonomous civilization simulator. AI agents build a complete society from the stone age. TypeScript + Vite + three.js (real 3D god view).",
+  "description": "Auto-society \\u2014 Zero-to-Society: a zero-player autonomous civilization simulator. AI agents build a complete society from the stone age. TypeScript + Vite + three.js (real 3D god view).",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
