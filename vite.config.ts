@@ -1,5 +1,4 @@
 import { defineConfig } from 'vite';
-import { resolve } from 'path';
 
 export default defineConfig({
   base: './',
@@ -7,11 +6,7 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     target: 'es2020',
-    rollupOptions: {
-      input: resolve(__dirname, 'index.html')
-    }
+    chunkSizeWarningLimit": 1500
   },
-  server: { port: 5173, host: true },
-  // Long-running simulation: disable aggressive chunk splitting so hot loop stays in one module
-  optimizeDeps: { include: [] }
+  server: { port: 5173, host: true }
 });

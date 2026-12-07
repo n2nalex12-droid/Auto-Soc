@@ -1,23 +1,17 @@
 {
   "name": "auto-society",
-  "version": "0.1.0",
-  "description": "Zero-to-Society: autonomous AI civilization simulator. Agents build a full society from the stone age with zero player input.",
+  "version": "1.0.0",
+  "private": false,
   "type": "module",
+  "description": "Auto-society — Zero-to-Society: a zero-player autonomous civilization simulator. AI agents build a complete society from the stone age. TypeScript + Vite + HTML5 Canvas.",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "preview": "vite preview",
-    "build:web": "vite build",
-    "simtest": "tsx scripts/simtest.ts",
-    "count-conditions": "node scripts/count-conditions.mjs",
-    "build:android": "echo 'See platforms/android/README.md - uses Capacitor wrapper'",
-    "build:linux": "cd electron && npm run dist:linux",
-    "build:windows": "cd electron && npm run dist:windows"
+    "preview": "vite preview"
   },
   "devDependencies": {
-    "typescript": "^5.4.0",
-    "vite": "^5.2.0",
-    "tsx": "^4.19.0"
+    "typescript": "^5.4.5",
+    "vite": "^5.2.0"
   },
   "license": "MIT"
 }

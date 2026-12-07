@@ -1,0 +1,26 @@
+{
+  "name": "auto-society-desktop",
+  "version": "1.0.0",
+  "description": "Auto-Society desktop shell (Electron) for Linux and Windows",
+  "main": "main.js",
+  "author": "Auto-Society contributors",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist:linux": "electron-builder --linux AppImage deb",
+    "dist:windows": "electron-builder --win nsis portable",
+    "dist": "electron-builder --linux --win"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "app.autosociety.simulator",
+    "productName": "Auto-Society",
+    "files": ["main.js", "preload.js", "../dist/**/*"],
+    "directories": { "output": "release", "buildResources": "." },
+    "win": { "target": ["nsis", "portable"] },
+    "linux": { "target": ["AppImage", "deb"], "category": "Game" }
+  }
+}
