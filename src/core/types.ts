@@ -176,9 +176,9 @@ export interface AgentObservation {
   pos: Vec2;
   /** 0..100 (100 = fresh). */
   energy: number;
-  /** 0..100 (0 = fed, rises when starving). */
+  /** 0..100 (0 = starving). */
   hunger: number;
-  /** 0..100 (0 = hydrated). */
+  /** 0..100 (0 = parched). */
   thirst: number;
   credits: number;
   inventory: Partial<Record<ItemId, number>>;

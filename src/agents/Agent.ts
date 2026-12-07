@@ -42,7 +42,7 @@ export class Agent {
   name: string;
   bornTick: number;
   lifespanDays: number;
-  credits = 5.0;
+  credits = 8.0;
   energy = 100;
   hunger = 0;
   thirst = 0;

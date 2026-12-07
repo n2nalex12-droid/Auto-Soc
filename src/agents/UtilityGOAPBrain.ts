@@ -1,122 +1,95 @@
 /**
- * IAgentBrain + UtilityGOAPBrain — decision layer.
- * RuleEngine produces action weights (condition layer); the brain converts
- * them into a scored, executable Task (utility layer).
+ * UtilityGOAPBrain — the deterministic tactical brain.
+ *
+ * Layer 1 (strategy): a StrategicDirective, either from the built-in
+ * heuristic that reads the agent's stats/role, or from the LLM adapter that
+ * overrides it once per day. Layer 2 (tactics): the RuleEngine scores every
+ * candidate action for the current observation; this brain picks the best,
+ * converts it into an executable ActionCommand, and staggers movement via
+ * 'move' steps when the target is far away.
  */
-import { Agent } from './Agent';
-import { RuleEngine } from './RuleEngine';
-import { Action, ActionKind, ACTION_COSTS, Task, makeTask, planGather } from '../tasks';
-import { ResourceType, Era } from '../engine/types';
-import { WorldEngine } from '../systems/WorldEngine';
-import { TRUST_ENEMY } from '../engine/constants';
-
-export interface BrainContext {
-  hour: number;
-  season: string;
-  era: Era;
-  tick: number;
-  world: WorldEngine;
-  alliesNearby: number;
-  hostileNearby: boolean;
-  foodAvailable: boolean;
-  waterAvailable: boolean;
-}
-
-export interface IAgentBrain {
-  readonly label: string;
-  decideTask(agent: Agent, ctx: BrainContext): Task | null;
-}
+import type {
+  ActionCommand, AgentObservation, BrainContext, IAgentBrain,
+  RoleType, StrategicContext, StrategicDirective
+} from '../core/types';
+import { RuleEngine, type ActionScore } from './RuleEngine';
 
 export class UtilityGOAPBrain implements IAgentBrain {
-  readonly label = 'utility-goap';
+  readonly id = 'utility-goap';
   private rules = new RuleEngine();
+  private directive: StrategicDirective | null = null;
 
-  decideTask(a: Agent, ctx: BrainContext): Task | null {
-    // ---- Maslow overrides: physiology before economy ----
-    if (a.needs.food < 35 && (a.inventory.food ?? 0) < 1 && ctx.foodAvailable) {
-      return planGather('food', 3);
-    }
-    if (a.needs.water < 35 && !ctx.waterAvailable && (a.inventory.water ?? 0) < 1) {
-      return makeTask([{ kind: 'travel-to-resource', resource: 'water' as ResourceType,
-        ticks: 20, difficulty: 2 }], 'seek water');
-    }
-    // ---- Maslow override: solvency first ----
-    // Credits below ~2 days of survival tax and no sellable surplus:
-    // force market work (gather the highest-priced sellable resource).
-    if (a.credits < 2.5) {
-      const sellable = (a.inventory.food ?? 0) + (a.inventory.wood ?? 0) + (a.inventory.stone ?? 0) + (a.inventory.fiber ?? 0);
-      if (sellable < 3 && a.needs.food > 45 && a.needs.water > 45) {
-        // gather the nearest resource that actually exists
-        const candidates: ResourceType[] = ['wood', 'stone', 'food'];
-        for (const res of candidates) {
-          if (ctx.world.findResource(a.x, a.y, res, 60)) return planGather(res, 3);
-        }
-      }
-    }
-    const out = this.rules.evaluate(a, ctx);
-    // filter actions with positive weight, sort desc
-    const entries = Object.entries(out.weights)
-      .filter(([k, v]) => (v as number) > 5 && !(a.memory.get(k) && ctx.tick - (a.memory.get(k) as number) < 90))
-      .sort((x, y) => (y[1] as number) - (x[1] as number));
-    if (entries.length === 0) return null;
-
-    // top-3 lottery: deterministic RNG on agent+tick picks among the best
-    const top = entries.slice(0, Math.min(3, entries.length));
-    const pick = ((a.id * 31 + ctx.tick) % 100) / 100;
-    const chosen = top[Math.min(top.length - 1, Math.floor(pick * top.length))];
-    return this.materialize(a, chosen[0] as ActionKind, ctx);
+  constructor(ctx?: BrainContext) {
+    void ctx; // kept for interface parity with the LLM adapter
   }
 
-  private materialize(a: Agent, kind: ActionKind, ctx: BrainContext): Task {
-    const cost = ACTION_COSTS[kind];
-    const eraMult = ({ stone: 1, neolithic: 0.9, bronze: 0.8, iron: 0.75, classical: 0.7,
-      medieval: 0.65, renaissance: 0.55, industrial: 0.4, modern: 0.25, information: 0.15 } as Record<string, number>)[ctx.era] ?? 1;
-    const skillBoost = 1 - Math.min(0.5, (a.skills[(cost.skill ?? 'foraging') as keyof typeof a.skills] ?? 0) / 100);
-    const ticks = Math.max(5, Math.round(cost.ticks * eraMult * (0.7 + skillBoost * 0.3)));
+  /** LLM adapter injects the strategic layer here. */
+  setDirectiveOverride(d: StrategicDirective): void {
+    this.directive = d;
+  }
 
-    if (kind.startsWith('gather-') || kind === 'travel-to-resource') {
-      const res: ResourceType = kind === 'gather-food' ? 'food'
-        : kind === 'gather-wood' ? 'wood'
-        : kind === 'gather-stone' ? 'stone'
-        : kind === 'gather-fiber' ? 'fiber' : 'food';
-      return planGather(res, cost.difficulty);
+  /** Heuristic strategic layer (used alone when no LLM is configured). */
+  decideStrategicPlan(ctx: StrategicContext): Promise<StrategicDirective> {
+    // heuristic reads ctx text-free fields via the events lines
+    const lines = ctx.lifeEvents;
+    const thiefy = lines.some(l => l.includes('stole') || l.includes('theft'));
+    const hermit = lines.some(l => l.includes('alone'));
+    return Promise.resolve({
+      role: thiefy ? 'thief' : hermit ? 'drifter' : 'gatherer',
+      riskTolerance: thiefy ? 0.7 : 0.4,
+      tradeMargin: 0.4,
+      seekTeam: !hermit,
+      blueprints: ['campfire', 'bed', 'market_stall', 'workbench', 'chest', 'job_board', 'farm'],
+      notes: 'heuristic'
+    });
+  }
+
+  decideImmediateAction(obs: AgentObservation): ActionCommand {
+    const directive = this.directive ?? obs.directive;
+    const scored: ActionScore[] = this.rules.evaluate(obs, directive);
+    if (scored.length === 0) return { kind: 'idle' };
+
+    // sort by score, take the winner
+    scored.sort((a, b) => b.score - a.score);
+    const winner = scored[0]!;
+
+    // convert to an executable command: if it has a far target, insert a
+    // move step first (GOAP-ish: walk there, then act)
+    const cmd = winner.action;
+    const target = this.targetOf(cmd, obs);
+    if (target && Math.hypot(target.x - obs.pos.x, target.y - obs.pos.y) > 3.5) {
+      return { kind: 'move', x: target.x, y: target.y };
     }
+    return cmd;
+  }
 
-    if (kind.startsWith('build-')) {
-      return makeTask([{ kind, ticks, difficulty: cost.difficulty as any, skill: cost.skill, risk: cost.risk }],
-        kind.replace('build-', 'building '));
+  /** Where does this action physically happen? (for the walk-first rule) */
+  private targetOf(cmd: ActionCommand, obs: AgentObservation): { x: number; y: number } | null {
+    if (cmd.kind === 'move') return null; // already a move
+    if (cmd.x !== undefined && cmd.y !== undefined) return { x: cmd.x, y: cmd.y };
+    if (cmd.spotId !== undefined) {
+      const s = obs.nearbySpots.find(sp => sp.id === cmd.spotId);
+      if (s) return { x: s.x, y: s.y };
     }
-
-    if (kind === 'trade') {
-      const sell: ResourceType = (a.inventory.food ?? 0) > 4 ? 'food' : (a.inventory.wood ?? 0) > 4 ? 'wood' : 'stone';
-      return makeTask([{ kind: 'trade', resource: sell, ticks, difficulty: 3, skill: 'trading' }], `trading ${sell}`);
+    if (cmd.buildingId !== undefined || cmd.bedId !== undefined) {
+      const id = cmd.buildingId ?? cmd.bedId;
+      const b = obs.nearbyBuildings.find(bb => bb.id === id);
+      if (b) return { x: b.x, y: b.y };
     }
-
-    if (kind === 'steal') {
-      return makeTask([{ kind: 'steal', ticks, difficulty: 8, skill: 'stealth', risk: 0.45 }], 'stealing');
+    if (cmd.kind === 'drink') {
+      // walking to water is handled by the sim's drink resolver
+      return null;
     }
-
-    return makeTask([{ kind, ticks, difficulty: cost.difficulty as any, skill: cost.skill, risk: cost.risk }], kind.replace(/-/g, ' '));
+    if (cmd.kind === 'flee' && cmd.fleeFrom) {
+      const dx = obs.pos.x - cmd.fleeFrom.x, dy = obs.pos.y - cmd.fleeFrom.y;
+      const d = Math.hypot(dx, dy) || 1;
+      return { x: obs.pos.x + (dx / d) * 12, y: obs.pos.y + (dy / d) * 12 };
+    }
+    return null;
   }
 }
 
-/** Reusable context computation shared by all brains. */
-export function computeContext(a: Agent, world: WorldEngine, hour: number, season: string, era: Era, tick: number,
-  agents: Agent[], stats: { trades: number }): BrainContext {
-  let allies = 0, hostile = false;
-  for (const o of agents) {
-    if (o.id === a.id || !o.alive) continue;
-    const d2 = (o.x - a.x) ** 2 + (o.y - a.y) ** 2;
-    if (d2 < 400) { // within 20 m
-      const t = a.trustOf(o.id);
-      if (t >= 10) allies++;
-      if (t <= TRUST_ENEMY) hostile = true;
-    }
-  }
-  const food = world.findResource(a.x, a.y, 'food', 15);
-  const water = world.findResource(a.x, a.y, 'water', 20);
-  return {
-    hour, season, era, tick, world, alliesNearby: allies, hostileNearby: hostile,
-    foodAvailable: !!food, waterAvailable: !!water
-  };
-}
+/** Role ladder for the heuristic layer (exported for the sim's HUD too). */
+export const ROLE_LADDER: RoleType[] = [
+  'gatherer', 'farmer', 'builder', 'trader', 'thief', 'guard', 'banker', 'drifter'
+];
