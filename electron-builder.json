@@ -1,9 +1,29 @@
 {
-  "appId": "com.autosoc.simulator",
-  "productName": "Auto-soc",
-  "directories": { "output": "release" },
-  "files": ["dist/**/*", "electron/**/*"],
-  "win": { "target": ["nsis"] },
-  "linux": { "target": ["AppImage", "deb"], "category": "Game" },
-  "mac": { "target": ["dmg"] }
+  "appId": "app.autosociety.simulator",
+  "productName": "Auto-Society",
+  "directories": {
+    "output": "release"
+  },
+  "files": [
+    "dist/**/*",
+    "electron/**/*",
+    "package.json"
+  ],
+  "win": {
+    "target": ["nsis"],
+    "artifactName": "Auto-Society-${version}-setup.${ext}"
+  },
+  "nsis": {
+    "oneClick": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true
+  },
+  "linux": {
+    "target": ["AppImage", "deb"],
+    "category": "Game",
+    "artifactName": "Auto-Society-${version}.${ext}"
+  },
+  "mac": {
+    "target": "dmg"
+  }
 }

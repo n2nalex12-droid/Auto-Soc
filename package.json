@@ -1,30 +1,59 @@
 {
-  "name": "auto-soc",
+  "name": "auto-society",
+  "private": false,
   "version": "1.0.0",
-  "description": "Zero-player autonomous 2D civilization simulator - AI agents build a society from the stone age",
-  "license": "MIT",
+  "description": "Auto-Society (Zero-to-Society): a 100% autonomous civilization simulation. 100+ AI agents wake in the stone age and self-organize into a working society - building, trading, farming, banking, teaming up, stealing - with zero player input. 268,800-rule condition engine, task & time complexity systems, pluggable IAgentBrain (Utility+GOAP code brain, LLM via Ollama / OpenAI-compatible API, local policy files), 2D and true 3D observers, runs on Web / Android / Linux / Windows.",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "typecheck": "tsc --noEmit",
-    "preview": "vite preview --host",
-    "test:sim": "tsx scripts/simtest.ts",
-    "electron:dev": "npm run build && electron electron/main.js",
-    "electron:dist": "npm run build && electron-builder --config electron-builder.json",
-    "android:add": "npm run build && npx cap add android",
+    "preview": "vite preview",
+    "sim": "tsx tests/headless.ts",
+    "android:add": "npm run build && npx cap add android && npx cap sync",
     "android:sync": "npm run build && npx cap sync android",
-    "android:open": "npx cap open android"
+    "android:open": "npx cap open android",
+    "electron:dev": "npm run build && electron electron/main.cjs",
+    "desktop:dist": "npm run build && npx electron-builder --linux --win --config electron-builder.json --publish never"
   },
+  "keywords": [
+    "simulation",
+    "autonomous-agents",
+    "civilization",
+    "emergent-behavior",
+    "utility-ai",
+    "goap",
+    "llm",
+    "ollama",
+    "threejs",
+    "canvas",
+    "capacitor",
+    "electron",
+    "android",
+    "linux",
+    "windows"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/n2nalex12-droid/auto-society.git"
+  },
+  "bugs": {
+    "url": "https://github.com/n2nalex12-droid/auto-society/issues"
+  },
+  "homepage": "https://github.com/n2nalex12-droid/auto-society#readme",
+  "license": "MIT",
   "devDependencies": {
-    "@capacitor/android": "^6.1.2",
-    "@capacitor/cli": "^6.1.2",
-    "@capacitor/core": "^6.1.2",
-    "@types/node": "^20.14.0",
-    "electron": "^31.3.0",
+    "@capacitor/android": "^6.2.0",
+    "@capacitor/cli": "^6.2.0",
+    "@capacitor/core": "^6.2.0",
+    "@types/node": "^26.6.11",
+    "@types/three": "^0.170.0",
+    "electron": "^33.2.0",
     "electron-builder": "^24.13.3",
     "tsx": "^4.19.0",
     "typescript": "^5.5.4",
     "vite": "^5.4.8"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
   }
 }
