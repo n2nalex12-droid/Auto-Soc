@@ -1,113 +1,136 @@
 /**
- * Agent — a person in the society. Personality DNA drives every decision.
+ * Agent: full state of one simulated person - personality DNA, skills,
+ * inventory, memory, current activity and its (replaceable) brain.
  */
-import { RNG, generateName, clamp } from '../engine/Rng';
-import { PersonalityDNA, SkillLevels, Need, ResourceType, Tile } from '../engine/types';
-import { Task } from '../tasks';
-import { MAX_AGENTS } from '../engine/constants';
+import { Rand, clamp } from '../core/utils';
+import { DAY_TICKS } from '../core/clock';
+import type {
+  ActionCommand, AgentMemoryEvent, IAgentBrain, ItemId, Personality,
+  RoleType, SkillId, StrategicDirective, Vec2
+} from '../core/types';
+
+export type Inventory = Partial<Record<ItemId, number>>;
+
+export interface AgentActivity {
+  kind: string; // 'approach' | 'gather' | 'construct' | 'craft' | 'eat' | 'drink' | 'sleep' | 'socialize' | 'flee' | 'idle'
+  ticks: number;
+  total: number;
+  targetKind?: 'agent' | 'building' | 'spot' | 'stash' | 'pos';
+  targetId?: number;
+  pending?: ActionCommand | null;
+  x?: number;
+  y?: number;
+  reqDist?: number;
+  spotId?: number;
+  buildingId?: number;
+  jobId?: number;
+  recipe?: ItemId;
+  topic?: string;
+  amount?: number;
+  offerId?: number;
+  item?: ItemId;
+  qty?: number;
+  bedId?: number;
+  sleepRate?: number;
+  fleeFrom?: Vec2;
+}
+
+export const CARRY_CAP = 18;
 
 export class Agent {
-  static nextId = 1;
-  readonly id: number;
-  readonly name: string;
-  x: number; y: number;
-  alive = true;
-  ageDays = 18 * 48; // 18 "years" (1 year = 48 days)
-  deathCause: string | null = null;
-
-  personality: PersonalityDNA;
-  skills: SkillLevels = {
-    foraging: 0, hunting: 0, building: 0, crafting: 0,
-    trading: 0, farming: 0, stealth: 0, leadership: 0
+  id: number;
+  name: string;
+  bornTick: number;
+  lifespanDays: number;
+  credits = 5.0;
+  energy = 100;
+  hunger = 0;
+  thirst = 0;
+  pos: Vec2;
+  teamId: number | null = null;
+  guardTeamId: number | null = null;
+  /** Emergent role label, derived from observed behavior statistics. */
+  roleLabel: RoleType = 'drifter';
+  directive: StrategicDirective;
+  inventory: Inventory = { food: 3 };
+  skills: Record<SkillId, number> = {
+    gathering: 5, building: 5, farming: 5, crafting: 5, stealth: 5, vigilance: 5, trading: 5
   };
+  personality: Personality;
+  memory: AgentMemoryEvent[] = [];
+  brain!: IAgentBrain;
+  activity: AgentActivity | null = null;
+  moveTarget: Vec2 | null = null;
+  stuck = 0;
+  lastDecisionTick = -999;
+  lastStrategicTick = -9999;
+  lastSocialTick = -999;
+  lastCaravanDay = -1;
+  forceDecide = true;
+  alive = true;
+  deathCause = '';
+  alertUntil = 0;
+  /** Rolling activity counters -> emergent role label. */
+  actStats = { gather: 0, build: 0, farm: 0, trade: 0, steal: 0, guard: 0, craft: 0, bank: 0 };
 
-  needs: Record<Need, number> = { food: 80, water: 80, rest: 90, shelter: 40, safety: 80, social: 60, purpose: 50 };
-  health = 100;
-  inventory: Partial<Record<ResourceType, number>> = {};
-  credits = 8;            // bootstrap runway; survival tax is 1/day
-  alertness = 1;          // vigilance against theft
-
-  trust = new Map<number, number>();     // agentId -> -100..+100
-  memory = new Map<string, number>();    // failed action kinds -> tick of failure
-  currentTask: Task | null = null;
-  home = 0;
-  allianceId: number | null = null;
-  belief: string | null = null;
-  employer: number | null = null;
-
-  constructor(x: number, y: number, rng: RNG, dna?: Partial<PersonalityDNA>) {
-    this.id = Agent.nextId++;
-    this.name = generateName(rng);
-    this.x = x; this.y = y;
-    this.personality = {
-      ambition: dna?.ambition ?? rng.next(),
-      honesty: dna?.honesty ?? rng.range(0.35, 1),
-      sociability: dna?.sociability ?? rng.next(),
-      riskTolerance: dna?.riskTolerance ?? rng.next(),
-      diligence: dna?.diligence ?? rng.range(0.3, 1),
-      greed: dna?.greed ?? rng.next()
+  constructor(id: number, name: string, pos: Vec2, personality: Personality, bornTick: number, rng: Rand) {
+    this.id = id;
+    this.name = name;
+    this.pos = pos;
+    this.personality = personality;
+    this.bornTick = bornTick;
+    this.lifespanDays = 45 + rng.range(0, 25);
+    for (const k of Object.keys(this.skills) as SkillId[]) {
+      this.skills[k] = 3 + rng.range(0, 12);
+    }
+    this.directive = {
+      role: 'gatherer',
+      riskTolerance: personality.riskTolerance,
+      tradeMargin: 0.4,
+      seekTeam: true,
+      blueprints: ['campfire', 'bed', 'market_stall', 'workbench', 'chest', 'job_board', 'farm']
     };
-    // one starting skill inclination
-    const keys = Object.keys(this.skills) as (keyof SkillLevels)[];
-    this.skills[rng.pick(keys)] = rng.range(2, 6);
   }
 
-  get hungerLevel(): number { return 100 - this.needs.food; }
+  ageDays(tick: number): number { return (tick - this.bornTick) / DAY_TICKS; }
 
-  /** Needs decay per simulated hour. */
-  decayNeeds(hours: number): void {
-    const n = this.needs;
-    n.food = clamp(n.food - 1.2 * hours, 0, 100);
-    n.water = clamp(n.water - 1.5 * hours, 0, 100);
-    n.rest = clamp(n.rest - 2 * hours, 0, 100);
-    n.social = clamp(n.social - 1 * hours, 0, 100);
-    n.purpose = clamp(n.purpose - 0.8 * hours, 0, 100);
+  itemCount(item: ItemId): number { return this.inventory[item] ?? 0; }
+  carryCount(): number {
+    let n = 0;
+    for (const k of Object.keys(this.inventory) as ItemId[]) n += this.inventory[k] ?? 0;
+    return n;
   }
-
-  addSkill(skill: keyof SkillLevels, xp = 0.5): void {
-    this.skills[skill] = clamp(this.skills[skill] + xp, 0, 100);
-  }
-
-  trustOf(otherId: number): number { return this.trust.get(otherId) ?? 0; }
-
-  adjustTrust(otherId: number, delta: number): void {
-    const t = clamp(this.trustOf(otherId) + delta, -100, 100);
-    this.trust.set(otherId, t);
-  }
-
-  rememberFailure(label: string, tick: number): void { this.memory.set(label, tick); }
-
-  /** Skill check against difficulty tier. Returns success ratio 0..1. */
-  skillCheck(skill: keyof SkillLevels | undefined, difficulty: number): number {
-    if (!skill) return 0.75;
-    const s = this.skills[skill];
-    return clamp(0.3 + s / (difficulty * 12 + s), 0, 1);
-  }
-
-  /** Survival health update at day boundary. */
-  dailySurvival(): 'ok' | 'starving' | 'dehydrating' | 'dead' {
-    if (this.needs.food <= 0) this.health -= 12;
-    if (this.needs.water <= 0) this.health -= 18;
-    if (this.health < 40) this.health = clamp(this.health + 2, 0, 100);
-    if (this.health <= 0) {
-      this.alive = false;
-      this.deathCause = this.needs.water <= 0 ? 'dehydration' : 'starvation';
-      return 'dead';
+  addItem(item: ItemId, n: number): void { this.inventory[item] = (this.inventory[item] ?? 0) + n; }
+  takeItem(item: ItemId, n: number): number {
+    const have = this.inventory[item] ?? 0;
+    const t = Math.min(have, n);
+    if (t > 0) {
+      this.inventory[item] = have - t;
+      if (this.inventory[item] === 0) delete this.inventory[item];
     }
-    if (this.needs.food < 15) return 'starving';
-    if (this.needs.water < 15) return 'dehydrating';
-    return 'ok';
+    return t;
+  }
+  hasTool(tool: ItemId): boolean { return (this.inventory[tool] ?? 0) > 0; }
+
+  remember(kind: string, text: string, tick: number, subjectId?: number): void {
+    this.memory.push({ tick, day: Math.floor(tick / DAY_TICKS), kind, text, subjectId });
+    if (this.memory.length > 40) this.memory.shift();
   }
 
-  ageDay(): void {
-    this.ageDays++;
-    if (this.ageDays > 60 * 48 && Math.random() < 0.0015) {
-      this.alive = false;
-      this.deathCause = 'old-age';
-    }
+  skillUp(skill: SkillId, xp: number): void {
+    const v = this.skills[skill];
+    this.skills[skill] = clamp(v + xp * (1 - v / 130), 0, 100);
   }
 
-  static canSpawn(currentPop: number): boolean { return currentPop < MAX_AGENTS; }
-
-  get label(): string { return this.currentTask ? this.currentTask.label : 'idle'; }
+  dailyRoleDecay(): void {
+    const s = this.actStats;
+    for (const k of Object.keys(s) as (keyof typeof s)[]) s[k] *= 0.55;
+    let best: RoleType = 'drifter'; let bestV = 1;
+    const map: Array<[RoleType, number]> = [
+      ['gatherer', s.gather], ['farmer', s.farm], ['builder', s.build + s.craft],
+      ['trader', s.trade], ['thief', s.steal], ['guard', s.guard], ['banker', s.bank]
+    ];
+    for (const [role, v] of map) if (v > bestV) { bestV = v; best = role; }
+    this.roleLabel = best;
+  }
 }
