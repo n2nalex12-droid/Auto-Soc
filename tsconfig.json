@@ -12,5 +12,6 @@
     "noEmit": true,
     "outDir": "dist-types"
   },
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/llm/**", "src/render/**", "src/systems/**", "src/engine/**"]
 }

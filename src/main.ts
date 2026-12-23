@@ -10,6 +10,7 @@ const seed = Number(new URLSearchParams(location.search).get('seed')) || 42;
 const container = document.getElementById('app') as HTMLElement;
 const sim = new Simulation(seed);
 const ui = new ObserverUI(container, sim);
+ui.view3d.show();
 
 let last = performance.now();
 let lastDay = 0;

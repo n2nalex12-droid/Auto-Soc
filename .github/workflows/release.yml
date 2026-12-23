@@ -1,0 +1,109 @@
+name: Build & Publish Android APK Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to create or update (e.g. v1.0.0)"
+        required: true
+        default: "v1.0.0"
+        type: string
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependencies and build Real 3D web bundle
+        run: |
+          npm ci
+          npm run build
+          npm run simtest
+
+      - name: Sync Capacitor Android project
+        run: npx cap sync android
+
+      - name: Build Android APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Prepare APK and SHA-256 checksum
+        id: meta
+        run: |
+          TAG="${{ inputs.tag || github.ref_name }}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          mkdir -p dist-apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk dist-apk/Auto-Society.apk
+          ls -lh dist-apk/Auto-Society.apk
+          sha256sum dist-apk/Auto-Society.apk > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Upload APK build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Auto-Society-APK
+          path: |
+            dist-apk/Auto-Society.apk
+            SHA256SUMS.txt
+
+      - name: Create or update GitHub Release with APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          NOTES="$(cat <<EOF
+          ## Auto-Society ${TAG} — Android APK (Real 3D World)
+
+          Autonomous zero-player civilization simulator powered by **TypeScript + Three.js + Capacitor**.
+
+          ### What's Fixed & Included
+          - **Real 3D World Enabled**: Fixed \`ui.view3d.show()\` startup bug (previously blank screen), \`vite.config.ts\` syntax error, missing \`LocalModelEngine\`, and \`GraphicsPanel\` return/close bug.
+          - **Sunny Daylight Launch & Scenic Camera**: Starts at \`09:00 AM\` golden morning with clear sky, river, terrain, trees, shadows, and villagers visible immediately on launch.
+          - **Android Touch Controls**: Floating bottom control dock (\`Pause/Play\`, \`1x/5x/10x/20x\`, \`Orbit/Pan\` toggle, \`Camp\`, \`Follow\`, \`Gfx\`, \`AI\`) + responsive mobile stats bar & minimap.
+          - **Hardware-Accelerated WebGL**: Enabled \`android:hardwareAccelerated="true"\` and \`usesCleartextTraffic="true"\` (optional LAN Ollama support).
+
+          ### Install
+          Download \`Auto-Society.apk\`, open it on your Android phone (Android 6.0+ / API 23+), allow "Install unknown apps" if prompted, and launch.
+
+          ### SHA-256 Checksum
+          \`\`\`text
+          $(cat SHA256SUMS.txt)
+          \`\`\`
+          EOF
+          )"
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release edit "${TAG}" --title "Auto-Society ${TAG} (Android APK + Real 3D)" --notes "${NOTES}"
+            gh release upload "${TAG}" dist-apk/Auto-Society.apk SHA256SUMS.txt --clobber
+          else
+            gh release create "${TAG}" \
+              --title "Auto-Society ${TAG} (Android APK + Real 3D)" \
+              --notes "${NOTES}" \
+              dist-apk/Auto-Society.apk \
+              SHA256SUMS.txt
+          fi

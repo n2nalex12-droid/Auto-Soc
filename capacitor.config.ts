@@ -6,7 +6,6 @@ const config: CapacitorConfig = {
   appId: 'app.autosociety.simulator',
   appName: 'Auto-Society',
   webDir: 'dist',
-  bundledWebRuntime: false,
   server: {
     androidScheme: 'https'
   }

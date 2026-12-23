@@ -11,9 +11,12 @@
     "simtest": "esbuild scripts/simtest.ts --bundle --platform=neutral --outfile=.simtest.cjs --log-level=error && node .simtest.cjs && rm -f .simtest.cjs"
   },
   "dependencies": {
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/core": "^7.6.11",
     "three": "^0.165.0"
   },
   "devDependencies": {
+    "@capacitor/cli": "^7.6.11",
     "@types/three": "^0.165.0",
     "typescript": "^5.4.5",
     "vite": "^5.2.0"

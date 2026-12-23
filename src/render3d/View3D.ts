@@ -97,6 +97,7 @@ export class View3D {
     el.style.inset = '0';
     el.style.zIndex = '1';
     el.style.outline = 'none';
+    el.style.touchAction = 'none';
     container.appendChild(el);
 
     this.camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.5, 900);
@@ -109,6 +110,7 @@ export class View3D {
     this.controls.minPolarAngle = 0.06;
     this.controls.screenSpacePanning = false;
     this.controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+    this.controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
 
     this.scene.fog = new THREE.Fog(0xc9dfeb, 170, 480);
     this.scene.add(this.sky.group);
@@ -157,8 +159,9 @@ export class View3D {
       cx += a.pos.x; cz += a.pos.y; n++;
     }
     if (n > 0) { cx /= n; cz /= n; }
-    this.controls.target.set(cx, this.terrain.heightAt(cx, cz), cz);
-    this.camera.position.set(cx, this.terrain.heightAt(cx, cz) + 55, cz + 70);
+    const startH = this.terrain.heightAt(cx, cz);
+    this.controls.target.set(cx, startH, cz);
+    this.camera.position.set(cx, startH + 30, cz + 56);
 
     // input: click-to-inspect (raycast onto terrain, same rule as 2D)
     el.addEventListener('pointerdown', (e) => {
@@ -221,6 +224,28 @@ export class View3D {
 
   jumpTo(x: number, z: number): void {
     this.controls.target.set(x, this.terrain.heightAt(x, z), z);
+  }
+
+  centerOnCamp(): void {
+    let cx = 0, cz = 0, n = 0;
+    for (const a of this.sim.agents) {
+      if (!a.alive) continue;
+      cx += a.pos.x; cz += a.pos.y; n++;
+    }
+    if (n > 0) { cx /= n; cz /= n; }
+    const h = this.terrain.heightAt(cx, cz);
+    this.controls.target.set(cx, h, cz);
+    this.camera.position.set(cx, h + 30, cz + 56);
+  }
+
+  setTouchMode(mode: 'pan' | 'rotate'): void {
+    if (mode === 'rotate') {
+      this.controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+      this.controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
+    } else {
+      this.controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+      this.controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
+    }
   }
 
   resize(): void {

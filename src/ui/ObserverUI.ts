@@ -34,6 +34,8 @@ export class ObserverUI {
   private toasts: Toast[] = [];
   private camInfo = { x: 0, z: 0, zoom: 1 };
   private lastInspectorUpdate = 0;
+  private touchMode: 'pan' | 'rotate' = 'rotate';
+  private dockEl!: HTMLElement;
 
   constructor(root: HTMLElement, sim: Simulation) {
     this.root = root;
@@ -68,15 +70,100 @@ export class ObserverUI {
       },
       toast: (msg) => this.toast(msg)
     });
+    this.view3d.setTouchMode(this.touchMode);
 
     // panels
     this.gfxPanel = new GraphicsPanel(root, (msg) => this.toast(msg));
     this.inspector = this.buildInspector();
     root.appendChild(this.inspector);
+    this.dockEl = this.buildTouchDock();
+    root.appendChild(this.dockEl);
 
     this.bindKeys();
     this.applyLLM(this.loadLLMConfig());
     window.addEventListener('resize', () => this.resize());
+  }
+
+  private buildTouchDock(): HTMLElement {
+    const dock = document.createElement('div');
+    dock.className = 'touch-dock';
+    dock.innerHTML = `
+      <button type="button" data-act="pause" title="Pause / Resume">Pause</button>
+      <span class="sep"></span>
+      <button type="button" data-speed="1">1×</button>
+      <button type="button" data-speed="5">5×</button>
+      <button type="button" data-speed="10">10×</button>
+      <button type="button" data-speed="20">20×</button>
+      <span class="sep"></span>
+      <button type="button" data-act="mode" title="Toggle 1-finger Orbit / Pan">Orbit</button>
+      <button type="button" data-act="camp" title="Center camera on camp">Camp</button>
+      <button type="button" data-act="follow" title="Follow selected villager">Follow</button>
+      <span class="sep"></span>
+      <button type="button" data-act="gfx" title="3D Graphics &amp; Textures">Gfx</button>
+      <button type="button" data-act="ai" title="AI Brain Settings">AI</button>
+    `;
+    dock.addEventListener('pointerdown', (e) => e.stopPropagation());
+    dock.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest('button');
+      if (!btn) return;
+      const spd = btn.dataset.speed;
+      if (spd) {
+        this.sim.clock.setSpeed(Number(spd) as 1 | 5 | 10 | 20);
+        this.syncDock();
+        return;
+      }
+      switch (btn.dataset.act) {
+        case 'pause':
+          this.sim.clock.togglePause();
+          this.toast(this.sim.clock.paused ? 'paused' : 'resumed');
+          break;
+        case 'mode':
+          this.touchMode = this.touchMode === 'rotate' ? 'pan' : 'rotate';
+          this.view3d.setTouchMode(this.touchMode);
+          this.toast(`Touch/Drag: ${this.touchMode === 'rotate' ? 'Orbit 3D' : 'Pan Map'}`);
+          break;
+        case 'camp':
+          this.followId = null;
+          this.view3d.centerOnCamp();
+          this.toast('Camera centered on village');
+          break;
+        case 'follow':
+          if (this.selectedAgent && this.selectedAgent.alive) {
+            this.followId = this.followId === this.selectedAgent.id ? null : this.selectedAgent.id;
+            this.toast(this.followId === null ? 'camera released' : `following ${this.selectedAgent.name}`);
+          } else {
+            this.toast('Tap a villager first to follow');
+          }
+          break;
+        case 'gfx':
+          this.gfxPanel.toggle();
+          break;
+        case 'ai':
+          this.showLLMSettings();
+          break;
+      }
+      this.syncDock();
+    });
+    return dock;
+  }
+
+  private syncDock(): void {
+    if (!this.dockEl) return;
+    const pBtn = this.dockEl.querySelector<HTMLButtonElement>('[data-act="pause"]');
+    if (pBtn) {
+      pBtn.textContent = this.sim.clock.paused ? 'Play' : 'Pause';
+      pBtn.classList.toggle('is-active', this.sim.clock.paused);
+    }
+    this.dockEl.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach(b => {
+      b.classList.toggle('is-active', Number(b.dataset.speed) === this.sim.clock.speed);
+    });
+    const mBtn = this.dockEl.querySelector<HTMLButtonElement>('[data-act="mode"]');
+    if (mBtn) {
+      mBtn.textContent = this.touchMode === 'rotate' ? 'Orbit' : 'Pan';
+      mBtn.classList.toggle('is-active', this.touchMode === 'rotate');
+    }
+    const fBtn = this.dockEl.querySelector<HTMLButtonElement>('[data-act="follow"]');
+    if (fBtn) fBtn.classList.toggle('is-active', this.followId !== null);
   }
 
   // ------------------------------------------------------------------ input
@@ -104,7 +191,7 @@ export class ObserverUI {
           break;
         }
         case 'g': case 'G':
-          this.gfxPanel.open();
+          this.gfxPanel.toggle();
           break;
         case 'l': case 'L':
           this.showLLMSettings();
@@ -114,9 +201,11 @@ export class ObserverUI {
         case '3': this.sim.clock.setSpeed(10); break;
         case '4': this.sim.clock.setSpeed(20); break;
       }
+      this.syncDock();
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
     window.addEventListener('blur', () => this.keys.clear());
+    this.syncDock();
   }
 
   resize(): void {
@@ -148,9 +237,20 @@ export class ObserverUI {
   private drawStatsBar(g: CanvasRenderingContext2D, w: number): void {
     const s = this.sim.stats;
     const c = this.sim.clock;
+    const narrow = w < 680;
     g.fillStyle = 'rgba(10,14,20,0.85)';
-    g.fillRect(0, 0, w, 38);
+    g.fillRect(0, 0, w, narrow ? 44 : 38);
     g.fillStyle = '#cfe8ff';
+    if (narrow) {
+      g.font = '600 11.5px system-ui, sans-serif';
+      const l1 = `${c.timeLabel} · ${s.era.toUpperCase()} · Pop ${s.population} · Bld ${s.buildings} · ${c.paused ? 'PAUSED' : `${c.speed}x`}`;
+      const l2 = `Teams ${s.teams} · Trades ${s.tradesToday} · Credits ${s.totalCredits.toFixed(0)} · Energy ${s.avgEnergy.toFixed(0)}%`;
+      g.fillText(l1, 10, 17);
+      g.fillStyle = '#9ab8d0';
+      g.font = '11px system-ui, sans-serif';
+      g.fillText(l2, 10, 35);
+      return;
+    }
     g.font = '13px system-ui, sans-serif';
     const line = `${c.timeLabel} | ${s.era} era | pop ${s.population} (born ${s.births}, died ${s.deaths})`
       + ` | bld ${s.buildings} | teams ${s.teams} | trades ${s.tradesToday} | thefts ${s.theftsToday}`
@@ -160,15 +260,16 @@ export class ObserverUI {
   }
 
   private drawTicker(g: CanvasRenderingContext2D, w: number, h: number): void {
-    g.fillStyle = 'rgba(10,14,20,0.7)';
+    g.fillStyle = 'rgba(10,14,20,0.74)';
     g.fillRect(0, h - 66, w, 66);
     g.font = '12px system-ui, sans-serif';
     const evts: SimEvent[] = this.sim.events.slice(-4);
+    const maxChars = Math.max(42, Math.floor((w - 24) / 6.5));
     evts.forEach((e, i) => {
       g.fillStyle = e.severity === 'critical' ? '#ff7f7f'
         : e.severity === 'warning' ? '#ffcc55'
           : e.severity === 'notice' ? '#7fe8c0' : '#9ab8d0';
-      g.fillText(e.text.slice(0, 130), 12, h - 48 + i * 15);
+      g.fillText(e.text.slice(0, maxChars), 12, h - 48 + i * 15);
     });
   }
 
@@ -178,18 +279,19 @@ export class ObserverUI {
     g.font = '13px system-ui, sans-serif';
     g.textAlign = 'center';
     this.toasts.forEach((t, i) => {
-      g.fillStyle = 'rgba(10,14,20,0.8)';
-      const tw = g.measureText(t.msg).width + 28;
-      g.fillRect(w / 2 - tw / 2, h - 120 - i * 30, tw, 24);
+      g.fillStyle = 'rgba(10,14,20,0.85)';
+      const tw = Math.min(w - 24, g.measureText(t.msg).width + 28);
+      g.fillRect(w / 2 - tw / 2, h - 144 - i * 30, tw, 24);
       g.fillStyle = '#ffe6c0';
-      g.fillText(t.msg, w / 2, h - 104 - i * 30);
+      g.fillText(t.msg, w / 2, h - 128 - i * 30);
     });
     g.textAlign = 'left';
   }
 
   private drawMinimap(g: CanvasRenderingContext2D, w: number, h: number): void {
-    const size = 148;
-    const x0 = w - size - 14, y0 = 52;
+    const narrow = w < 680;
+    const size = narrow ? 96 : 148;
+    const x0 = w - size - (narrow ? 10 : 14), y0 = narrow ? 54 : 52;
     const world = 200;
     const toMap = (x: number, y: number): [number, number] =>
       [x0 + (x + world / 2) / world * size, y0 + (y + world / 2) / world * size];
@@ -224,15 +326,16 @@ export class ObserverUI {
     g.strokeStyle = 'rgba(255,230,192,0.85)';
     g.lineWidth = 1;
     g.strokeRect(cx - r / 2, cy - r / 2, r, r);
+    void h;
   }
 
   private drawPauseOverlay(g: CanvasRenderingContext2D, w: number, h: number): void {
     g.fillStyle = 'rgba(10,14,20,0.35)';
     g.fillRect(0, 38, w, h - 104);
     g.fillStyle = '#cfe8ff';
-    g.font = 'bold 22px system-ui, sans-serif';
+    g.font = 'bold 20px system-ui, sans-serif';
     g.textAlign = 'center';
-    g.fillText('PAUSED — space to resume', w / 2, 90);
+    g.fillText('PAUSED — tap ▶ or press space', w / 2, 90);
     g.textAlign = 'left';
   }
 
@@ -242,6 +345,16 @@ export class ObserverUI {
     const el = document.createElement('div');
     el.className = 'panel inspector';
     el.style.display = 'none';
+    el.addEventListener('pointerdown', (e) => e.stopPropagation());
+    el.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement).closest('#insp-close')) {
+        this.selectedAgent = null;
+        this.selectedBuilding = null;
+        this.followId = null;
+        el.style.display = 'none';
+        this.syncDock();
+      }
+    });
     return el;
   }
 
@@ -254,10 +367,14 @@ export class ObserverUI {
     }
     if (!force && el.style.display === 'none') return;
     el.style.display = 'flex';
+    const closeBtn = `<button class="btn" id="insp-close" style="padding:2px 8px">×</button>`;
     if (this.selectedBuilding && !a) {
       const b = this.selectedBuilding;
       el.innerHTML = `
-        <h3>${b.ruined ? 'Ruin' : b.built ? '' : 'Under construction — '}${b.type.replace('_', ' ')}</h3>
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <h3>${b.ruined ? 'Ruin' : b.built ? '' : 'Under construction — '}${b.type.replace('_', ' ')}</h3>
+          ${closeBtn}
+        </div>
         <div class="hint">built by villager #${b.owner} · storage ${Object.entries(b.storage).map(([k, v]) => `${k} ${v}`).join(', ') || 'empty'}</div>`;
       return;
     }
@@ -266,7 +383,10 @@ export class ObserverUI {
     const act = a.activity ? `${a.activity.kind}${a.activity.x !== undefined && a.activity.y !== undefined ? ` → (${Math.round(a.activity.x)}, ${Math.round(a.activity.y)})` : ''}` : 'thinking…';
     const team = a.teamId === null ? 'none' : `team ${a.teamId}`;
     el.innerHTML = `
-      <h3>${a.name} <span style="color:${ROLE_COLORS[a.roleLabel] ?? '#b0b0a0'}">${a.roleLabel}</span></h3>
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <h3>${a.name} <span style="color:${ROLE_COLORS[a.roleLabel] ?? '#b0b0a0'}">${a.roleLabel}</span></h3>
+        ${closeBtn}
+      </div>
       <div class="hint">age ${Math.floor(a.ageDays(this.sim.clock.tick))}/${a.lifespanDays}d · ${team} · brain ${a.brain.id}</div>
       <table>
         <tr><td>energy</td><td>${a.energy.toFixed(0)}</td><td>credits</td><td>${a.credits.toFixed(1)}</td></tr>

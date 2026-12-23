@@ -17,8 +17,8 @@ export type Speed = (typeof SPEEDS)[number];
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
 
 export class Clock {
-  /** Whole ticks since boot (1 tick = 1 sim-second). */
-  tick = 0;
+  /** Whole ticks since boot (start at 09:00 AM so the 3D world opens in bright daylight). */
+  tick = Math.round(HOUR_TICKS * 9);
   /** Speed multiplier for real-time advancement. */
   speed: Speed = 1;
   /** Frozen (space bar). */

@@ -26,6 +26,7 @@ export class GraphicsPanel {
 
   open(): void { this.box.style.display = 'flex'; }
   close(): void { this.box.style.display = 'none'; }
+  toggle(): void { this.box.style.display = this.box.style.display === 'flex' ? 'none' : 'flex'; }
 
   private build(root: HTMLElement): HTMLElement {
     const wrap = document.createElement('div');
@@ -43,7 +44,10 @@ export class GraphicsPanel {
         <button class="btn gfx-reset">Reset</button>
       </div>`).join('');
     wrap.innerHTML = `
-      <h3>3D Graphics - Canva Textures</h3>
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <h3>3D Graphics - Canva Textures</h3>
+        <button class="btn" id="gfx-close" style="padding:3px 10px">Close</button>
+      </div>
       <div class="hint">
         Turn any Canva design into world material: create it on canva.com,
         <b>Share &gt; Download &gt; PNG</b>, then "Use file" on a slot below.
@@ -67,7 +71,7 @@ export class GraphicsPanel {
       </div>
       <div class="status">Textures marked "Canva" were picked by you; "folder" ones load from public/textures.</div>`;
     root.appendChild(wrap);
-    root.addEventListener('click', (e) => { if (e.target === root) this.close(); });
+    wrap.querySelector<HTMLButtonElement>('#gfx-close')!.addEventListener('click', () => this.close());
 
     wrap.querySelectorAll<HTMLElement>('.slotrow').forEach(row => {
       const slot = row.dataset.slot as SlotId;
@@ -103,7 +107,7 @@ export class GraphicsPanel {
         this.toast(loaded.length ? `Loaded from textures folder: ${loaded.join(', ')}` : 'No images found in public/textures');
       });
     });
-    return root;
+    return wrap;
   }
 
   private refreshRow(slot: SlotId): void {

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Auto-Society</string>
+    <string name="title_activity_main">Auto-Society</string>
+    <string name="package_name">app.autosociety.simulator</string>
+    <string name="custom_url_scheme">app.autosociety.simulator</string>
+</resources>
